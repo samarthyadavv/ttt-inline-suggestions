@@ -4,9 +4,11 @@ A Lua plugin for [ttt issue #760](https://github.com/eugenioenko/ttt/issues/760#
 
 ## Try it
 
+Requires ttt 1.14.0 or later for ghost text. Ttt has supported scoped loopback HTTP access since 1.9.0.
+
 1. Run Ollama locally on its default address, `127.0.0.1:11434`.
 2. Download the model with `ollama pull qwen2.5-coder:1.5b-base`.
-3. In a recent ttt build, open the command palette and run **Plugins: Install from URL**. Enter `https://github.com/samarthyadavv/ttt-inline-suggestions` and approve the plugin's permissions.
+3. In ttt, open the command palette and run **Plugins: Install from URL**. Enter `https://github.com/samarthyadavv/ttt-inline-suggestions` and approve the plugin's permissions.
 4. Open a file and start typing. To try a local checkout, run `ttt --plugin ./init.lua path/to/file` from this repository.
 
 The plugin sends up to 2 KiB of text before the cursor and 1 KiB after it to the local Ollama endpoint. It uses one request at a time, leaves the buffer alone until acceptance, and discards replies made stale by edits, cursor movement, dismissal, or tab changes.
