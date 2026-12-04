@@ -81,6 +81,11 @@ local in_flight = false
 local accepting = false
 local reported_error = false
 
+local function show_preview(anchor, text)
+  decorations.set(anchor.path, { { line = anchor.line, col = anchor.col, ghost_text = text } })
+  preview = { anchor = anchor, text = text }
+end
+
 local function invalidate()
   generation = generation + 1
   ready = nil
@@ -118,8 +123,7 @@ local function dispatch()
       if requested_generation == generation and matches(anchor) then
         text = text:match("^[^\r\n]*")
         if #text <= 512 and text:match("%S") and not text:find("%c") then
-          decorations.set(anchor.path, { { line = anchor.line, col = anchor.col, ghost_text = text } })
-          preview = { anchor = anchor, text = text }
+          show_preview(anchor, text)
         end
       end
     end
@@ -140,27 +144,13 @@ local function dismiss()
   invalidate()
 end
 
-ttt.register({})
-events.on("editor.change", function(path)
-  dismiss()
-  if not accepting and path ~= "" then
-    schedule(path)
-  end
-end)
-events.on("tab.change", dismiss)
-events.on("cursor.change", function()
-  invalidate()
-end)
-events.on("key.press", function(event)
-  if event.mod then
-    return false
-  end
-  if event.key == "Esc" or event.key == "Escape" then
-    local visible = preview ~= nil and matches(preview.anchor)
-    dismiss()
-    return visible
-  end
-  if event.key ~= "Tab" or not preview then
+local function next_segment(text)
+  -- Treat UTF-8 bytes as part of a word so a segment never splits a rune.
+  return text:match("^%s*[%w_\128-\255]+") or text:match("^%s*[^%s%w_\128-\255]+")
+end
+
+local function accept(next_word_only)
+  if not preview then
     return false
   end
 
@@ -170,11 +160,57 @@ events.on("key.press", function(event)
   if not matches(anchor) then
     return false
   end
+
+  local accepted = next_word_only and next_segment(suggestion.text) or suggestion.text
+  local remaining = suggestion.text:sub(#accepted + 1)
+  if not remaining:match("%S") then
+    accepted = suggestion.text
+    remaining = ""
+  end
   accepting = true
   editor.begin_undo_group()
-  editor.insert(anchor.line, anchor.col, suggestion.text)
-  editor.set_cursor(anchor.line, anchor.col + editor.byte_to_col(suggestion.text, #suggestion.text + 1) - 1)
+  editor.insert(anchor.line, anchor.col, accepted)
+  editor.set_cursor(anchor.line, anchor.col + editor.byte_to_col(accepted, #accepted + 1) - 1)
   editor.end_undo_group()
   accepting = false
+
+  if remaining ~= "" then
+    local updated_anchor = current_anchor()
+    if updated_anchor then
+      show_preview(updated_anchor, remaining)
+    end
+  end
   return true
+end
+
+ttt.register({})
+events.on("editor.change", function(path)
+  dismiss()
+  if not accepting and path ~= "" then
+    schedule(path)
+  end
+end)
+events.on("tab.change", dismiss)
+events.on("cursor.change", function()
+  -- The editor reports the cursor move after the key handler re-anchors the preview.
+  if not preview or not matches(preview.anchor) then
+    invalidate()
+  end
+end)
+events.on("key.press", function(event)
+  if event.mod == "ctrl" and event.key == "Right" then
+    return accept(true)
+  end
+  if event.mod then
+    return false
+  end
+  if event.key == "Esc" or event.key == "Escape" then
+    local visible = preview ~= nil and matches(preview.anchor)
+    dismiss()
+    return visible
+  end
+  if event.key == "Tab" then
+    return accept(false)
+  end
+  return false
 end)
