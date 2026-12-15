@@ -15,6 +15,12 @@ The plugin sends up to 2 KiB of text before the cursor and 1 KiB after it to the
 
 When ttt's autocomplete popup and ghost text appear together, **Tab** accepts the ghost text first. Press **Esc**, then **Tab**, to use the popup. The current plugin API dispatches plugin key handlers before autocomplete and does not expose popup visibility.
 
+## If no suggestion appears
+
+1. Run `curl -fsS http://127.0.0.1:11434/api/tags` in a terminal. If the connection fails, start Ollama on the same machine as ttt. If the response lists models but omits `qwen2.5-coder:1.5b-base`, run the pull command above.
+2. In a saved Python file, type `def add(a, b):`, press Enter, and type four spaces followed by `return `. Stop typing and leave the cursor there. The plugin waits 300 ms after an edit before requesting a completion. The model may take longer to respond.
+3. If you moved the cursor or switched tabs, make another edit to retry. The plugin discards stale replies. It also skips suggestions when the first line of a reply is blank, contains a control character, or exceeds 512 bytes.
+
 ## Test
 
 Run `python3 test_plugin.py /path/to/ttt`. The tests start a temporary loopback server that returns canned completions. They exercise ghost rendering, Unicode insertion, undo, dismissal, late replies and Tab precedence in a real ttt process.
