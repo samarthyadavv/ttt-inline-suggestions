@@ -2,6 +2,8 @@
 
 A Lua plugin for [ttt issue #760](https://github.com/eugenioenko/ttt/issues/760#issuecomment-7270839315). It shows a single-line suggestion after a short pause in typing. Press **Tab** to insert it as one undoable edit or **Esc** to dismiss it.
 
+Press **Ctrl+Right** to accept the next word or run of punctuation, including any leading spaces. The remainder stays visible so you can accept another segment or press **Tab** to insert the rest. Each acceptance is its own undo step. With no suggestion, **Ctrl+Right** moves by word as usual.
+
 ## Try it
 
 Requires ttt 1.14.0 or later for ghost text. Ttt has supported scoped loopback HTTP access since 1.9.0.
@@ -27,8 +29,13 @@ The plugin starts at the cursor and works outwards through at most 12 previous l
 
 This limits the text assembled into the prompt. The editor still returns each requested line in full, so reading one very long line can still be expensive.
 
+## Roadmap
+
+1. Improve how inline suggestions interact with the autocomplete popup. The plugin API would need a way to detect the open popup or defer to it.
+2. Explore multiline suggestions after the editor API can preview ghost text across multiple lines.
+
 ## Test
 
 Run `lua5.4 test_context.lua` from the repository root for a fast check with no editor, model or network. It drives the edit handler through stubbed ttt modules and checks the exact prompt and number of neighboring lines read. CI runs this check on pull requests and pushes to main.
 
-Run `python3 test_plugin.py /path/to/ttt`. The tests start a temporary loopback server that returns canned completions. They exercise ghost rendering, Unicode insertion, undo, dismissal, late replies and Tab precedence in a real ttt process.
+Run `python3 test_plugin.py /path/to/ttt`. The tests start a temporary loopback server that returns canned completions. They exercise ghost rendering, full and partial acceptance, Unicode insertion, undo, dismissal, late replies and Tab precedence in a real ttt process.

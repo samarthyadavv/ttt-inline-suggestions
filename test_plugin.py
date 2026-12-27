@@ -22,7 +22,8 @@ class OllamaStub(BaseHTTPRequestHandler):
         self.server.prompts.append(prompt)
         if "delay" in prompt:
             time.sleep(0.7)
-        body = json.dumps({"response": "雪_AI_ONLY\nIGNORED"}).encode()
+        suggestion = " 雪_field + REMAINDER  " if "piece" in prompt else "雪_AI_ONLY"
+        body = json.dumps({"response": suggestion + "\nIGNORED"}).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
@@ -79,6 +80,47 @@ def main(binary):
             assert text(states["undone"]) == "éX tail", states["undone"]["buffer"]
             assert server.prompts[0] == "<|fim_prefix|>éX<|fim_suffix|> tail\n<|fim_middle|>", server.prompts
 
+            prompt_count = len(server.prompts)
+            states = run_case(
+                binary, port, "é tail",
+                'key right; type piece; wait-for REMAINDER; debug partial_preview.json; '
+                'key ctrl+right; debug word.json; screenshot word.screen; '
+                'key ctrl+right; debug punctuation.json; '
+                'wait 400; key tab; debug remainder.json; screenshot remainder.screen; '
+                'key ctrl+z; debug undo_remainder.json; key ctrl+z; debug undo_punctuation.json; '
+                'key ctrl+z; debug undo_word.json; key ctrl+s',
+            )
+            assert text(states["word"]) == "épiece 雪_field tail", states["word"]["buffer"]
+            assert states["word"]["cursor"]["col"] - states["partial_preview"]["cursor"]["col"] == len(" 雪_field")
+            assert " + REMAINDER" in states["word"]["rendered"]
+            assert text(states["punctuation"]) == "épiece 雪_field + tail"
+            fully_accepted = "épiece 雪_field + REMAINDER   tail"
+            assert text(states["remainder"]) == fully_accepted
+            assert "IGNORED" not in states["remainder"]["rendered"]
+            assert text(states["undo_remainder"]) == text(states["punctuation"])
+            assert text(states["undo_punctuation"]) == text(states["word"])
+            assert text(states["undo_word"]) == "épiece tail"
+            assert len(server.prompts) == prompt_count + 1, server.prompts[prompt_count:]
+
+            states = run_case(
+                binary, port, "é tail",
+                'key right; type piece; wait-for REMAINDER; '
+                'key ctrl+right; key ctrl+right; key ctrl+right; debug exhausted.json; '
+                'key ctrl+right; debug after_exhaustion.json; key ctrl+s',
+            )
+            assert text(states["exhausted"]) == fully_accepted
+            assert text(states["after_exhaustion"]) == text(states["exhausted"])
+            assert states["after_exhaustion"]["cursor"]["col"] > states["exhausted"]["cursor"]["col"]
+
+            states = run_case(
+                binary, port, "é tail",
+                'key right; type piece; wait-for REMAINDER; key ctrl+right; key left; '
+                'debug moved.json; screenshot moved.screen; key ctrl+right; debug navigated.json; key ctrl+s',
+            )
+            assert "REMAINDER" not in states["moved"]["rendered"]
+            assert text(states["navigated"]) == "épiece 雪_field tail"
+            assert states["navigated"]["cursor"]["col"] > states["moved"]["cursor"]["col"]
+
             states = run_case(
                 binary, port, "",
                 'type abc; wait-for AI_ONLY; key escape; debug dismissed.json; screenshot dismissed.screen; '
@@ -114,7 +156,7 @@ def main(binary):
         finally:
             server.shutdown()
             thread.join()
-    print("Passed preview, Tab/undo, Escape, stale response, and autocomplete precedence tests.")
+    print("Passed preview, full and partial acceptance, undo, Escape, stale response, and autocomplete precedence tests.")
 
 
 if __name__ == "__main__":
