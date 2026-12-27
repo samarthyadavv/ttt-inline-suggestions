@@ -31,32 +31,44 @@ local function request_completion(prefix, suffix, callback)
   end)
 end
 
-local function context_slice(first, last)
-  local parts = {}
-  for index = first, last do
-    parts[#parts + 1] = editor.get_line(index)
-  end
-  return table.concat(parts, "\n")
+local PREFIX_BYTES, SUFFIX_BYTES = 2048, 1024
+
+local function is_continuation(byte)
+  return byte and byte >= 128 and byte < 192
 end
 
 local function get_context(anchor)
   local offset = editor.col_to_byte(anchor.text, anchor.col)
-  local first = math.max(1, anchor.line - 12)
-  local last = math.min(editor.line_count(), anchor.line + 6)
-  local prefix = context_slice(first, anchor.line - 1)
-  local suffix = context_slice(anchor.line + 1, last)
-  prefix = (first < anchor.line and prefix .. "\n" or "") .. anchor.text:sub(1, offset - 1)
-  suffix = anchor.text:sub(offset) .. (last > anchor.line and "\n" .. suffix or "")
+  local prefix = anchor.text:sub(math.max(1, offset - PREFIX_BYTES), offset - 1)
+  -- Keep one lookahead byte to detect a partial UTF-8 character at the end.
+  local suffix = anchor.text:sub(offset, offset + SUFFIX_BYTES)
 
-  local prefix_start = math.max(1, #prefix - 2047)
-  while prefix:byte(prefix_start) and prefix:byte(prefix_start) >= 128 and prefix:byte(prefix_start) < 192 do
-    prefix_start = prefix_start + 1
+  -- Walk outwards, counting each newline before reading another line.
+  for index = anchor.line - 1, math.max(1, anchor.line - 12), -1 do
+    local room = PREFIX_BYTES - #prefix
+    if room <= 0 then break end
+    prefix = "\n" .. prefix
+    if room == 1 then break end
+    prefix = editor.get_line(index):sub(1 - room) .. prefix
   end
-  local suffix_end = math.min(#suffix, 1024)
-  while suffix:byte(suffix_end + 1) and suffix:byte(suffix_end + 1) >= 128 and suffix:byte(suffix_end + 1) < 192 do
-    suffix_end = suffix_end - 1
+  for index = anchor.line + 1, math.min(editor.line_count(), anchor.line + 6) do
+    local room = SUFFIX_BYTES - #suffix
+    if room <= 0 then break end
+    suffix = suffix .. "\n"
+    if room == 1 then break end
+    suffix = suffix .. editor.get_line(index):sub(1, room)
   end
-  return prefix:sub(prefix_start), suffix:sub(1, suffix_end)
+
+  -- Byte limits may land inside the first or last UTF-8 code point.
+  local first = 1
+  while is_continuation(prefix:byte(first)) do
+    first = first + 1
+  end
+  local last = math.min(#suffix, SUFFIX_BYTES)
+  while last > 0 and is_continuation(suffix:byte(last + 1)) do
+    last = last - 1
+  end
+  return prefix:sub(first), suffix:sub(1, last)
 end
 
 local function current_anchor()

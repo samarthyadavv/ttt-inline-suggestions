@@ -17,6 +17,18 @@ The plugin sends up to 2 KiB of text before the cursor and 1 KiB after it to the
 
 When ttt's autocomplete popup and ghost text appear together, **Tab** accepts the ghost text first. Press **Esc**, then **Tab**, to use the popup. The current plugin API dispatches plugin key handlers before autocomplete and does not expose popup visibility.
 
+## If no suggestion appears
+
+1. Run `curl -fsS http://127.0.0.1:11434/api/tags` in a terminal. If the connection fails, start Ollama on the same machine as ttt. If the response lists models but omits `qwen2.5-coder:1.5b-base`, run the pull command above.
+2. In a saved Python file, type `def add(a, b):`, press Enter, and type four spaces followed by `return `. Stop typing and leave the cursor there. The plugin waits 300 ms after an edit before requesting a completion. The model may take longer to respond.
+3. If you moved the cursor or switched tabs, make another edit to retry. The plugin discards stale replies. It also skips suggestions when the first line of a reply is blank, contains a control character, or exceeds 512 bytes.
+
+## How the context window works
+
+The plugin starts at the cursor and works outwards through at most 12 previous lines and 6 following lines. Newlines count against the byte budgets. If a boundary splits a UTF-8 character, the plugin drops the partial character. A long current line can fill both budgets without a single call to read a neighboring line.
+
+This limits the text assembled into the prompt. The editor still returns each requested line in full, so reading one very long line can still be expensive.
+
 ## Roadmap
 
 1. Improve how inline suggestions interact with the autocomplete popup. The plugin API would need a way to detect the open popup or defer to it.
@@ -24,4 +36,6 @@ When ttt's autocomplete popup and ghost text appear together, **Tab** accepts th
 
 ## Test
 
-Run `python3 test_plugin.py /path/to/ttt`. The tests start a temporary loopback server that returns canned completions. They exercise ghost rendering, full and partial acceptance, Unicode insertion, undo, dismissal, late replies, and Tab precedence in a real ttt process.
+Run `lua5.4 test_context.lua` from the repository root for a fast check with no editor, model or network. It drives the edit handler through stubbed ttt modules and checks the exact prompt and number of neighboring lines read. CI runs this check on pull requests and pushes to main.
+
+Run `python3 test_plugin.py /path/to/ttt`. The tests start a temporary loopback server that returns canned completions. They exercise ghost rendering, full and partial acceptance, Unicode insertion, undo, dismissal, late replies and Tab precedence in a real ttt process.
